@@ -64,7 +64,7 @@ export function LoginForm({
                 <Input
                   id="email"
                   type="email"
-                  placeholder="请输入您的邮箱"
+                  placeholder="you@example.com"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -83,7 +83,7 @@ export function LoginForm({
                 <Input
                   id="password"
                   type="password"
-                  placeholder="请输入您的密码"
+                  placeholder="请输入密码"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
