@@ -22,10 +22,10 @@ function Hero() {
             </div>
             <div className="flex flex-row gap-4">
               <Button size="lg" className="gap-4" variant="outline" asChild>
-                <a href="/sign-in">立即体验 <PhoneCall className="w-4 h-4" /></a>
+                <a href="/auth/login">立即体验 <PhoneCall className="w-4 h-4" /></a>
               </Button>
               <Button size="lg" className="gap-4" asChild>
-                <a href="/sign-in">开始创作 <MoveRight className="w-4 h-4" /></a>
+                <a href="/auth/login">开始创作 <MoveRight className="w-4 h-4" /></a>
               </Button>
             </div>
           </div>

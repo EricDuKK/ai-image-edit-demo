@@ -74,7 +74,7 @@ export const FloatingNav = ({
           </Link>
         ))}
         <Link
-          href="/sign-in"
+          href="/auth/login"
           className="border text-sm font-medium relative border-neutral-200 dark:border-white/[0.2] text-black dark:text-white px-4 py-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
         >
           <span>登录</span>
