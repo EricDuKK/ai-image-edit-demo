@@ -1,50 +1,187 @@
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+"use client";
+
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ImageIcon, Plus, Filter, Grid, User } from "lucide-react";
+import { ImageIcon, Plus, Filter, Grid, User, Loader2 } from "lucide-react";
 
-export default async function ProtectedPage() {
-  const supabase = await createClient();
+interface GeneratedImage {
+  id: string;
+  prompt: string;
+  imageUrl: string;
+  aspectRatio: string;
+  createdAt: Date;
+  taskId?: string;
+}
 
-  const { data, error } = await supabase.auth.getClaims();
-  if (error || !data?.claims) {
-    redirect("/auth/login");
-  }
+export default function ProtectedPage() {
+  const router = useRouter();
+  const [user, setUser] = useState<any>(null);
+  const [prompt, setPrompt] = useState("");
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [userImages, setUserImages] = useState<GeneratedImage[]>([]);
+  const [points, setPoints] = useState(50);
 
-  // 模拟用户图片数据（实际应该从数据库获取）
-  const userImages = [
-    {
-      id: 1,
-      prompt: "男生在操场奔跑，春天有柳树，卡通形象，初春3d卡通形象",
-      imageUrl: "/images/feat_01.gif",
-      aspectRatio: "4:3",
-      createdAt: new Date()
-    },
-    {
-      id: 2,
-      prompt: "Boys running on the playground, there are willow trees in spring, cartoon image, early spring",
-      imageUrl: "/images/feat_02.gif",
-      aspectRatio: "4:3",
-      createdAt: new Date()
-    },
-    {
-      id: 3,
-      prompt: "Black background web image hosting interface, top area filled with colorful thumbnail grid",
-      imageUrl: "/images/feat_03.gif",
-      aspectRatio: "3:4",
-      createdAt: new Date()
-    },
-    {
-      id: 4,
-      prompt: "Modern UI design aesthetic, high-definition rendering, clean interface",
-      imageUrl: "/images/feat_01.gif",
-      aspectRatio: "4:3",
-      createdAt: new Date()
+  useEffect(() => {
+    checkUser();
+    loadUserImages();
+  }, []);
+
+  const checkUser = async () => {
+    const supabase = createClient();
+    const { data: { user }, error } = await supabase.auth.getUser();
+    
+    if (error || !user) {
+      router.push("/auth/login");
+      return;
     }
-  ];
+    
+    setUser(user);
+  };
+
+  const loadUserImages = () => {
+    // 从 localStorage 加载用户图片（实际应该从数据库获取）
+    const savedImages = localStorage.getItem('userImages');
+    if (savedImages) {
+      const parsedImages = JSON.parse(savedImages);
+      // 将字符串日期转换回 Date 对象
+      const imagesWithDates = parsedImages.map((image: any) => ({
+        ...image,
+        createdAt: new Date(image.createdAt)
+      }));
+      setUserImages(imagesWithDates);
+    }
+  };
+
+  const saveUserImages = (images: GeneratedImage[]) => {
+    setUserImages(images);
+    localStorage.setItem('userImages', JSON.stringify(images));
+  };
+
+  // 创建图片生成任务
+  const createImageTask = async (prompt: string) => {
+    const response = await fetch('/api/generate-image', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        prompt: prompt,
+        model: "wan2.2-t2i-flash",
+        n: 4,
+        size: "1024*1024"
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error('创建任务失败');
+    }
+
+    const data = await response.json();
+    return data.task_id;
+  };
+
+  // 查询任务结果
+  const queryTaskResult = async (taskId: string) => {
+    const response = await fetch(`/api/query-task/${taskId}`);
+    
+    if (!response.ok) {
+      throw new Error('查询任务失败');
+    }
+
+    const data = await response.json();
+    return data;
+  };
+
+  // 生成图片
+  const generateImages = async () => {
+    if (!prompt.trim()) {
+      alert('请输入提示词');
+      return;
+    }
+
+    if (points < 4) {
+      alert('点数不足，请充值');
+      return;
+    }
+
+    setIsGenerating(true);
+    
+    try {
+      // 创建占位图片
+      const placeholderImages: GeneratedImage[] = Array.from({ length: 4 }, (_, index) => ({
+        id: `placeholder-${Date.now()}-${index}`,
+        prompt: prompt,
+        imageUrl: '', // 空字符串表示占位
+        aspectRatio: "1:1",
+        createdAt: new Date(),
+        taskId: 'pending'
+      }));
+
+      // 添加到图片列表顶部
+      const updatedImages = [...placeholderImages, ...userImages];
+      saveUserImages(updatedImages);
+
+      // 创建任务
+      const taskId = await createImageTask(prompt);
+      
+      // 轮询查询结果
+      const pollResult = async () => {
+        try {
+          const result = await queryTaskResult(taskId);
+          
+          if (result.output.task_status === 'SUCCEEDED') {
+            // 生成成功，更新图片
+            const generatedImages: GeneratedImage[] = result.output.results.map((item: any, index: number) => ({
+              id: `generated-${Date.now()}-${index}`,
+              prompt: item.orig_prompt,
+              imageUrl: item.url,
+              aspectRatio: "1:1",
+              createdAt: new Date(),
+              taskId: taskId
+            }));
+
+            // 移除占位图片，添加生成的图片
+            const finalImages = [...generatedImages, ...userImages];
+            saveUserImages(finalImages);
+            
+            // 扣除点数
+            setPoints(prev => prev - 4);
+            
+            setIsGenerating(false);
+          } else if (result.output.task_status === 'FAILED') {
+            // 生成失败，移除占位图片
+            const finalImages = userImages;
+            saveUserImages(finalImages);
+            setIsGenerating(false);
+            alert('图片生成失败，请重试');
+          } else {
+            // 继续轮询
+            setTimeout(pollResult, 3000);
+          }
+        } catch (error) {
+          console.error('查询任务失败:', error);
+          // 移除占位图片
+          const finalImages = userImages;
+          saveUserImages(finalImages);
+          setIsGenerating(false);
+          alert('查询任务失败，请重试');
+        }
+      };
+
+      // 开始轮询
+      setTimeout(pollResult, 3000);
+      
+    } catch (error) {
+      console.error('生成图片失败:', error);
+      setIsGenerating(false);
+      alert('生成图片失败，请重试');
+    }
+  };
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-8">
@@ -55,15 +192,30 @@ export default async function ProtectedPage() {
           <Input
             placeholder="你想要想象什么？"
             className="pl-12 pr-4 py-3 text-lg"
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyPress={(e) => e.key === 'Enter' && generateImages()}
+            disabled={isGenerating}
           />
         </div>
-        <Button className="px-6 py-3 text-lg font-medium">
-          生成图片
+        <Button 
+          className="px-6 py-3 text-lg font-medium"
+          onClick={generateImages}
+          disabled={isGenerating || !prompt.trim()}
+        >
+          {isGenerating ? (
+            <>
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              生成中...
+            </>
+          ) : (
+            '生成图片'
+          )}
         </Button>
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 bg-gray-100 dark:bg-gray-800 px-3 py-2 rounded-lg">
             <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-            <span className="text-sm font-medium">5</span>
+            <span className="text-sm font-medium">{points}</span>
           </div>
           <Button variant="outline" size="sm">
             充值
@@ -93,11 +245,20 @@ export default async function ProtectedPage() {
                 <Card key={image.id} className="overflow-hidden hover:shadow-lg transition-shadow">
                   <CardContent className="p-0">
                     <div className="aspect-square relative">
-                      <img
-                        src={image.imageUrl}
-                        alt={image.prompt}
-                        className="w-full h-full object-cover"
-                      />
+                      {image.imageUrl ? (
+                        <img
+                          src={image.imageUrl}
+                          alt={image.prompt}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center">
+                          <div className="text-center">
+                            <Loader2 className="w-8 h-8 animate-spin text-gray-400 mx-auto mb-2" />
+                            <p className="text-xs text-gray-500">生成中...</p>
+                          </div>
+                        </div>
+                      )}
                     </div>
                     <div className="p-3">
                       <p className="text-sm text-gray-600 dark:text-gray-300 line-clamp-2 mb-2">
@@ -108,10 +269,16 @@ export default async function ProtectedPage() {
                           {image.aspectRatio}
                         </Badge>
                         <span className="text-xs text-gray-500">
-                          {image.createdAt.toLocaleTimeString('zh-CN', { 
-                            hour: '2-digit', 
-                            minute: '2-digit' 
-                          })}
+                          {image.createdAt instanceof Date 
+                            ? image.createdAt.toLocaleTimeString('zh-CN', { 
+                                hour: '2-digit', 
+                                minute: '2-digit' 
+                              })
+                            : new Date(image.createdAt).toLocaleTimeString('zh-CN', { 
+                                hour: '2-digit', 
+                                minute: '2-digit' 
+                              })
+                          }
                         </span>
                       </div>
                     </div>
@@ -129,9 +296,25 @@ export default async function ProtectedPage() {
                 <p className="text-gray-500 text-center mb-4">
                   输入你的创意想法，让 AI 为你生成独特的图像作品
                 </p>
-                <Button className="px-6 py-3 text-lg font-medium">
-                  <Plus className="w-4 h-4 mr-2" />
-                  生成图片
+                <Button 
+                  className="px-6 py-3 text-lg font-medium"
+                  onClick={() => {
+                    setPrompt("一只可爱的小猫，坐在花园里，阳光明媚");
+                    setTimeout(() => generateImages(), 100);
+                  }}
+                  disabled={isGenerating}
+                >
+                  {isGenerating ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      生成中...
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-4 h-4 mr-2" />
+                      生成图片
+                    </>
+                  )}
                 </Button>
               </CardContent>
             </Card>
