@@ -30,9 +30,27 @@ function Hero() {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <div className="bg-muted rounded-md aspect-square bg-cover bg-center" style={{backgroundImage: "url('https://images.unsplash.com/photo-1541961017774-22349e4a1262?w=400&h=400&fit=crop&crop=center')"}}></div>
-            <div className="bg-muted rounded-md row-span-2 bg-cover bg-center" style={{backgroundImage: "url('https://images.unsplash.com/photo-1578662996442-48f60103fc96?w=400&h=800&fit=crop&crop=center')"}}></div>
-            <div className="bg-muted rounded-md aspect-square bg-cover bg-center" style={{backgroundImage: "url('https://images.unsplash.com/photo-1518709268805-4e9042af2176?w=400&h=400&fit=crop&crop=center')"}}></div>
+            <div className="bg-muted rounded-md aspect-square overflow-hidden">
+              <img 
+                src="/images/feat_01.gif" 
+                alt="AI 生成图像示例 1" 
+                className="w-full h-full object-fill" 
+              />
+            </div>
+            <div className="bg-muted rounded-md row-span-2 overflow-hidden">
+              <img 
+                src="/images/feat_03.gif" 
+                alt="AI 生成图像示例 2" 
+                className="w-full h-full object-fill" 
+              />
+            </div>
+            <div className="bg-muted rounded-md aspect-square overflow-hidden">
+              <img 
+                src="/images/feat_02.gif" 
+                alt="AI 生成图像示例 3" 
+                className="w-full h-full object-fill" 
+              />
+            </div>
           </div>
         </div>
       </div>
