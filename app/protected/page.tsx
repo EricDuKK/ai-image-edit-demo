@@ -25,6 +25,7 @@ export default function ProtectedPage() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [userImages, setUserImages] = useState<GeneratedImage[]>([]);
   const [points, setPoints] = useState(50);
+  const [selectedImage, setSelectedImage] = useState<GeneratedImage | null>(null);
 
   useEffect(() => {
     checkUser();
@@ -183,6 +184,16 @@ export default function ProtectedPage() {
     }
   };
 
+  // 点击图片显示放大效果
+  const handleImageClick = (image: GeneratedImage) => {
+    setSelectedImage(image);
+  };
+
+  // 关闭图片显示
+  const closeImageDisplay = () => {
+    setSelectedImage(null);
+  };
+
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-8">
       {/* 顶部输入区域 */}
@@ -244,12 +255,15 @@ export default function ProtectedPage() {
               {userImages.map((image) => (
                 <Card key={image.id} className="overflow-hidden hover:shadow-lg transition-shadow">
                   <CardContent className="p-0">
-                    <div className="aspect-square relative">
+                    <div 
+                      className="aspect-square relative cursor-pointer"
+                      onClick={() => image.imageUrl && handleImageClick(image)}
+                    >
                       {image.imageUrl ? (
                         <img
                           src={image.imageUrl}
                           alt={image.prompt}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
                         />
                       ) : (
                         <div className="w-full h-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center">
@@ -336,6 +350,34 @@ export default function ProtectedPage() {
           </Card>
         </div>
       </div>
+
+      {/* 图片显示效果 */}
+      {selectedImage && (
+        <div 
+          className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4"
+          onClick={closeImageDisplay}
+        >
+          <div className="relative max-w-4xl max-h-full">
+            <img
+              src={selectedImage.imageUrl}
+              alt={selectedImage.prompt}
+              className="max-w-full max-h-full object-contain rounded-lg shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            />
+            
+            {/* 关闭按钮 */}
+            <button
+              onClick={closeImageDisplay}
+              className="absolute top-4 right-4 w-10 h-10 bg-white/90 hover:bg-white rounded-full flex items-center justify-center shadow-lg transition-colors"
+            >
+              <svg className="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+            
+          </div>
+        </div>
+      )}
     </div>
   );
 }
