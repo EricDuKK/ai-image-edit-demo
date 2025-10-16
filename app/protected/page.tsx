@@ -26,6 +26,7 @@ export default function ProtectedPage() {
   const [userImages, setUserImages] = useState<GeneratedImage[]>([]);
   const [points, setPoints] = useState(0);
   const [selectedImage, setSelectedImage] = useState<GeneratedImage | null>(null);
+  const [alertMessage, setAlertMessage] = useState<{ type: 'success' | 'error' | 'warning', message: string } | null>(null);
 
   useEffect(() => {
     checkUser();
@@ -186,11 +187,11 @@ export default function ProtectedPage() {
     });
 
     if (!response.ok) {
-      throw new Error('创建任务失败');
+      return { error: '创建任务失败，请重试' };
     }
 
     const data = await response.json();
-    return data.task_id;
+    return { success: true, task_id: data.task_id };
   };
 
   // 查询任务结果
@@ -198,22 +199,22 @@ export default function ProtectedPage() {
     const response = await fetch(`/api/query-task/${taskId}`);
     
     if (!response.ok) {
-      throw new Error('查询任务失败');
+      return { error: '查询任务失败，请重试' };
     }
 
     const data = await response.json();
-    return data;
+    return { success: true, data: data };
   };
 
   // 生成图片
   const generateImages = async () => {
     if (!prompt.trim()) {
-      alert('请输入提示词');
+      showAlert('warning', '请输入提示词');
       return;
     }
 
     if (points < 1) {
-      alert('点数不足，请充值');
+      showAlert('warning', '点数不足，请充值');
       return;
     }
 
@@ -235,22 +236,40 @@ export default function ProtectedPage() {
       saveUserImages(updatedImages);
 
       // 创建任务
-      const taskId = await createImageTask(prompt);
+      const taskResult = await createImageTask(prompt);
+      
+      if (taskResult.error) {
+        // 移除占位图片
+        const finalImages = userImages.filter(img => img.taskId !== 'pending');
+        saveUserImages(finalImages);
+        setIsGenerating(false);
+        showAlert('error', taskResult.error);
+        return;
+      }
       
       // 轮询查询结果
       const pollResult = async () => {
         try {
-          const result = await queryTaskResult(taskId);
+          const result = await queryTaskResult(taskResult.task_id);
           
-          if (result.output.task_status === 'SUCCEEDED') {
+          if (result.error) {
+            // 移除占位图片
+            const finalImages = userImages.filter(img => img.taskId !== taskResult.task_id);
+            saveUserImages(finalImages);
+            setIsGenerating(false);
+            showAlert('error', result.error);
+            return;
+          }
+          
+          if (result.data.output.task_status === 'SUCCEEDED') {
             // 生成成功，更新图片（只取第一张）
             const generatedImage: GeneratedImage = {
               id: `generated-${Date.now()}`,
-              prompt: result.output.results[0].orig_prompt,
-              imageUrl: result.output.results[0].url,
+              prompt: result.data.output.results[0].orig_prompt,
+              imageUrl: result.data.output.results[0].url,
               aspectRatio: "1:1",
               createdAt: new Date(),
-              taskId: taskId
+              taskId: taskResult.task_id
             };
 
             // 移除占位图片，添加生成的图片
@@ -261,23 +280,26 @@ export default function ProtectedPage() {
             await updateUserCredits(user.id, -1);
             
             setIsGenerating(false);
-          } else if (result.output.task_status === 'FAILED') {
+            showAlert('success', '图片生成成功！');
+          } else if (result.data.output.task_status === 'FAILED') {
             // 生成失败，移除占位图片
-            const finalImages = userImages;
+            const finalImages = userImages.filter(img => img.taskId !== taskResult.task_id);
             saveUserImages(finalImages);
             setIsGenerating(false);
-            alert('图片生成失败，请重试');
+            
+            // 显示失败原因
+            const failureReason = result.data.output.failure_reason || '服务器处理失败';
+            showAlert('error', `图片生成失败: ${failureReason}`);
           } else {
             // 继续轮询
             setTimeout(pollResult, 3000);
           }
         } catch (error) {
-          console.error('查询任务失败:', error);
           // 移除占位图片
-          const finalImages = userImages;
+          const finalImages = userImages.filter(img => img.taskId !== taskResult.task_id);
           saveUserImages(finalImages);
           setIsGenerating(false);
-          alert('查询任务失败，请重试');
+          showAlert('error', '查询任务失败，请检查网络连接后重试');
         }
       };
 
@@ -285,9 +307,12 @@ export default function ProtectedPage() {
       setTimeout(pollResult, 3000);
       
     } catch (error) {
-      console.error('生成图片失败:', error);
+      // 移除占位图片
+      const finalImages = userImages.filter(img => img.taskId !== 'pending');
+      saveUserImages(finalImages);
+      
       setIsGenerating(false);
-      alert('生成图片失败，请重试');
+      showAlert('error', '生成图片失败，请重试');
     }
   };
 
@@ -299,6 +324,20 @@ export default function ProtectedPage() {
   // 关闭图片显示
   const closeImageDisplay = () => {
     setSelectedImage(null);
+  };
+
+  // 显示提示信息
+  const showAlert = (type: 'success' | 'error' | 'warning', message: string) => {
+    setAlertMessage({ type, message });
+    // 3秒后自动隐藏
+    setTimeout(() => {
+      setAlertMessage(null);
+    }, 3000);
+  };
+
+  // 关闭提示信息
+  const closeAlert = () => {
+    setAlertMessage(null);
   };
 
   // 按日期分组图片
@@ -335,6 +374,42 @@ export default function ProtectedPage() {
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-8">
+      {/* 提示信息 */}
+      {alertMessage && (
+        <div className={`mb-4 p-4 rounded-lg flex items-center justify-between ${
+          alertMessage.type === 'success' ? 'bg-green-100 text-green-800 border border-green-200' :
+          alertMessage.type === 'error' ? 'bg-red-100 text-red-800 border border-red-200' :
+          'bg-yellow-100 text-yellow-800 border border-yellow-200'
+        }`}>
+          <div className="flex items-center">
+            {alertMessage.type === 'success' && (
+              <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+              </svg>
+            )}
+            {alertMessage.type === 'error' && (
+              <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+              </svg>
+            )}
+            {alertMessage.type === 'warning' && (
+              <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+              </svg>
+            )}
+            <span>{alertMessage.message}</span>
+          </div>
+          <button
+            onClick={closeAlert}
+            className="ml-4 text-gray-500 hover:text-gray-700"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      )}
+      
       {/* 顶部输入区域 */}
       <div className="flex items-center gap-4 mb-8">
         <div className="flex-1 relative">
@@ -448,8 +523,8 @@ export default function ProtectedPage() {
                       </CardContent>
                     </Card>
                   ))}
-                </div>
-              </div>
+        </div>
+      </div>
             ));
           })()
         ) : (
@@ -511,7 +586,7 @@ export default function ProtectedPage() {
               </svg>
             </button>
             
-          </div>
+      </div>
         </div>
       )}
     </div>
