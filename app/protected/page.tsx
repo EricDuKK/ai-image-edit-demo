@@ -21,6 +21,7 @@ interface GeneratedImage {
 export default function ProtectedPage() {
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
+  const [session, setSession] = useState<any>(null);
   const [prompt, setPrompt] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
   const [userImages, setUserImages] = useState<GeneratedImage[]>([]);
@@ -35,13 +36,15 @@ export default function ProtectedPage() {
   const checkUser = async () => {
     const supabase = createClient();
     const { data: { user }, error } = await supabase.auth.getUser();
+    const { data: { session }, error: sessionError } = await supabase.auth.getSession();
     
-    if (error || !user) {
+    if (error || !user || sessionError || !session) {
       router.push("/auth/login");
       return;
     }
     
     setUser(user);
+    setSession(session);
     // 延迟加载用户点数和图片，给触发器时间创建记录
     setTimeout(async () => {
       await Promise.all([
@@ -232,10 +235,15 @@ export default function ProtectedPage() {
 
   // 创建图片生成任务
   const createImageTask = async (prompt: string) => {
+    if (!session?.access_token) {
+      return { error: '用户未登录' };
+    }
+
     const response = await fetch('/api/generate-image', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'Authorization': `Bearer ${session.access_token}`,
       },
       body: JSON.stringify({
         prompt: prompt,
@@ -246,7 +254,9 @@ export default function ProtectedPage() {
     });
 
     if (!response.ok) {
-      return { error: '创建任务失败，请重试' };
+      const errorData = await response.json().catch(() => ({ error: '未知错误' }));
+      console.error('创建任务失败:', response.status, errorData);
+      return { error: errorData.error || '创建任务失败，请重试' };
     }
 
     const data = await response.json();
@@ -338,8 +348,9 @@ export default function ProtectedPage() {
             // 保存图片到数据库
             await saveImageToDatabase(generatedImage);
             
-            // 扣除点数（每次只扣1点）
-            await updateUserCredits(-1);
+            // 注意：积分已在API中扣减，这里不需要再次扣减
+            // 重新加载用户积分以更新显示
+            await loadUserCredits();
             
             setIsGenerating(false);
             showAlert('success', '图片生成成功！');
@@ -348,6 +359,9 @@ export default function ProtectedPage() {
             const finalImages = userImages.filter(img => img.taskId !== taskResult.task_id);
             saveUserImages(finalImages);
             setIsGenerating(false);
+            
+            // 重新加载积分（以防积分被错误扣减）
+            await loadUserCredits();
             
             // 显示失败原因
             const failureReason = result.data.output.failure_reason || '服务器处理失败';
