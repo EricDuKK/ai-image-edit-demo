@@ -73,7 +73,7 @@ export default function ProtectedPage() {
       body: JSON.stringify({
         prompt: prompt,
         model: "wan2.2-t2i-flash",
-        n: 4,
+        n: 1,
         size: "1024*1024"
       }),
     });
@@ -105,7 +105,7 @@ export default function ProtectedPage() {
       return;
     }
 
-    if (points < 4) {
+    if (points < 1) {
       alert('点数不足，请充值');
       return;
     }
@@ -113,18 +113,18 @@ export default function ProtectedPage() {
     setIsGenerating(true);
     
     try {
-      // 创建占位图片
-      const placeholderImages: GeneratedImage[] = Array.from({ length: 4 }, (_, index) => ({
-        id: `placeholder-${Date.now()}-${index}`,
+      // 创建占位图片（只生成一张）
+      const placeholderImage: GeneratedImage = {
+        id: `placeholder-${Date.now()}`,
         prompt: prompt,
         imageUrl: '', // 空字符串表示占位
         aspectRatio: "1:1",
         createdAt: new Date(),
         taskId: 'pending'
-      }));
+      };
 
       // 添加到图片列表顶部
-      const updatedImages = [...placeholderImages, ...userImages];
+      const updatedImages = [placeholderImage, ...userImages];
       saveUserImages(updatedImages);
 
       // 创建任务
@@ -136,22 +136,22 @@ export default function ProtectedPage() {
           const result = await queryTaskResult(taskId);
           
           if (result.output.task_status === 'SUCCEEDED') {
-            // 生成成功，更新图片
-            const generatedImages: GeneratedImage[] = result.output.results.map((item: any, index: number) => ({
-              id: `generated-${Date.now()}-${index}`,
-              prompt: item.orig_prompt,
-              imageUrl: item.url,
+            // 生成成功，更新图片（只取第一张）
+            const generatedImage: GeneratedImage = {
+              id: `generated-${Date.now()}`,
+              prompt: result.output.results[0].orig_prompt,
+              imageUrl: result.output.results[0].url,
               aspectRatio: "1:1",
               createdAt: new Date(),
               taskId: taskId
-            }));
+            };
 
             // 移除占位图片，添加生成的图片
-            const finalImages = [...generatedImages, ...userImages];
+            const finalImages = [generatedImage, ...userImages];
             saveUserImages(finalImages);
             
-            // 扣除点数
-            setPoints(prev => prev - 4);
+            // 扣除点数（每次只扣1点）
+            setPoints(prev => prev - 1);
             
             setIsGenerating(false);
           } else if (result.output.task_status === 'FAILED') {
@@ -192,6 +192,38 @@ export default function ProtectedPage() {
   // 关闭图片显示
   const closeImageDisplay = () => {
     setSelectedImage(null);
+  };
+
+  // 按日期分组图片
+  const groupImagesByDate = (images: GeneratedImage[]) => {
+    const groups: { [key: string]: GeneratedImage[] } = {};
+    
+    images.forEach(image => {
+      const date = new Date(image.createdAt);
+      const today = new Date();
+      const yesterday = new Date(today);
+      yesterday.setDate(yesterday.getDate() - 1);
+      
+      let dateKey: string;
+      if (date.toDateString() === today.toDateString()) {
+        dateKey = '今天';
+      } else if (date.toDateString() === yesterday.toDateString()) {
+        dateKey = '昨天';
+      } else {
+        dateKey = date.toLocaleDateString('zh-CN', { 
+          year: 'numeric', 
+          month: 'long', 
+          day: 'numeric' 
+        });
+      }
+      
+      if (!groups[dateKey]) {
+        groups[dateKey] = [];
+      }
+      groups[dateKey].push(image);
+    });
+    
+    return groups;
   };
 
   return (
@@ -247,108 +279,105 @@ export default function ProtectedPage() {
 
       {/* 图片展示区域 */}
       <div className="space-y-8">
-        {/* 今天 */}
-        <div>
-          <h2 className="text-2xl font-bold mb-6">今天</h2>
-          {userImages.length > 0 ? (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {userImages.map((image) => (
-                <Card key={image.id} className="overflow-hidden hover:shadow-lg transition-shadow">
-                  <CardContent className="p-0">
-                    <div 
-                      className="aspect-square relative cursor-pointer"
-                      onClick={() => image.imageUrl && handleImageClick(image)}
-                    >
-                      {image.imageUrl ? (
-                        <img
-                          src={image.imageUrl}
-                          alt={image.prompt}
-                          className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center">
-                          <div className="text-center">
-                            <Loader2 className="w-8 h-8 animate-spin text-gray-400 mx-auto mb-2" />
-                            <p className="text-xs text-gray-500">生成中...</p>
+        {userImages.length > 0 ? (
+          (() => {
+            const groupedImages = groupImagesByDate(userImages);
+            const sortedDates = Object.keys(groupedImages).sort((a, b) => {
+              if (a === '今天') return -1;
+              if (b === '今天') return 1;
+              if (a === '昨天') return -1;
+              if (b === '昨天') return 1;
+              return new Date(b).getTime() - new Date(a).getTime();
+            });
+
+            return sortedDates.map((dateKey) => (
+              <div key={dateKey}>
+                <h2 className="text-2xl font-bold mb-6">{dateKey}</h2>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {groupedImages[dateKey].map((image) => (
+                    <Card key={image.id} className="overflow-hidden hover:shadow-lg transition-shadow">
+                      <CardContent className="p-0">
+                        <div 
+                          className="aspect-square relative cursor-pointer"
+                          onClick={() => image.imageUrl && handleImageClick(image)}
+                        >
+                          {image.imageUrl ? (
+                            <img
+                              src={image.imageUrl}
+                              alt={image.prompt}
+                              className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
+                            />
+                          ) : (
+                            <div className="w-full h-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center">
+                              <div className="text-center">
+                                <Loader2 className="w-8 h-8 animate-spin text-gray-400 mx-auto mb-2" />
+                                <p className="text-xs text-gray-500">生成中...</p>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                        <div className="p-3">
+                          <p className="text-sm text-gray-600 dark:text-gray-300 line-clamp-2 mb-2">
+                            {image.prompt}
+                          </p>
+                          <div className="flex items-center justify-between">
+                            <Badge variant="secondary" className="text-xs">
+                              {image.aspectRatio}
+                            </Badge>
+                            <span className="text-xs text-gray-500">
+                              {image.createdAt instanceof Date 
+                                ? image.createdAt.toLocaleTimeString('zh-CN', { 
+                                    hour: '2-digit', 
+                                    minute: '2-digit' 
+                                  })
+                                : new Date(image.createdAt).toLocaleTimeString('zh-CN', { 
+                                    hour: '2-digit', 
+                                    minute: '2-digit' 
+                                  })
+                              }
+                            </span>
                           </div>
                         </div>
-                      )}
-                    </div>
-                    <div className="p-3">
-                      <p className="text-sm text-gray-600 dark:text-gray-300 line-clamp-2 mb-2">
-                        {image.prompt}
-                      </p>
-                      <div className="flex items-center justify-between">
-                        <Badge variant="secondary" className="text-xs">
-                          {image.aspectRatio}
-                        </Badge>
-                        <span className="text-xs text-gray-500">
-                          {image.createdAt instanceof Date 
-                            ? image.createdAt.toLocaleTimeString('zh-CN', { 
-                                hour: '2-digit', 
-                                minute: '2-digit' 
-                              })
-                            : new Date(image.createdAt).toLocaleTimeString('zh-CN', { 
-                                hour: '2-digit', 
-                                minute: '2-digit' 
-                              })
-                          }
-                        </span>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          ) : (
-            <Card className="border-dashed border-2 border-gray-300 dark:border-gray-600">
-              <CardContent className="flex flex-col items-center justify-center py-16">
-                <div className="w-16 h-16 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center mb-4">
-                  <Plus className="w-8 h-8 text-gray-400" />
+                      </CardContent>
+                    </Card>
+                  ))}
                 </div>
-                <h3 className="text-lg font-semibold mb-2">开始你的创作之旅</h3>
-                <p className="text-gray-500 text-center mb-4">
-                  输入你的创意想法，让 AI 为你生成独特的图像作品
-                </p>
-                <Button 
-                  className="px-6 py-3 text-lg font-medium"
-                  onClick={() => {
-                    setPrompt("一只可爱的小猫，坐在花园里，阳光明媚");
-                    setTimeout(() => generateImages(), 100);
-                  }}
-                  disabled={isGenerating}
-                >
-                  {isGenerating ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      生成中...
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="w-4 h-4 mr-2" />
-                      生成图片
-                    </>
-                  )}
-                </Button>
-              </CardContent>
-            </Card>
-          )}
-        </div>
-
-        {/* 昨天 */}
-        <div>
-          <h2 className="text-2xl font-bold mb-6">昨天</h2>
-          <Card className="border-dashed border-2 border-gray-300 dark:border-gray-600">
-            <CardContent className="flex flex-col items-center justify-center py-12">
-              <div className="w-12 h-12 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center mb-3">
-                <ImageIcon className="w-6 h-6 text-gray-400" />
               </div>
-              <p className="text-gray-500 text-center">
-                昨天还没有生成图片
+            ));
+          })()
+        ) : (
+          <Card className="border-dashed border-2 border-gray-300 dark:border-gray-600">
+            <CardContent className="flex flex-col items-center justify-center py-16">
+              <div className="w-16 h-16 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center mb-4">
+                <Plus className="w-8 h-8 text-gray-400" />
+              </div>
+              <h3 className="text-lg font-semibold mb-2">开始你的创作之旅</h3>
+              <p className="text-gray-500 text-center mb-4">
+                输入你的创意想法，让 AI 为你生成独特的图像作品
               </p>
+              <Button 
+                className="px-6 py-3 text-lg font-medium"
+                onClick={() => {
+                  setPrompt("一只可爱的小猫，坐在花园里，阳光明媚");
+                  setTimeout(() => generateImages(), 100);
+                }}
+                disabled={isGenerating}
+              >
+                {isGenerating ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    生成中...
+                  </>
+                ) : (
+                  <>
+                    <Plus className="w-4 h-4 mr-2" />
+                    生成图片
+                  </>
+                )}
+              </Button>
             </CardContent>
           </Card>
-        </div>
+        )}
       </div>
 
       {/* 图片显示效果 */}
