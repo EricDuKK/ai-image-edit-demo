@@ -30,7 +30,6 @@ export default function ProtectedPage() {
 
   useEffect(() => {
     checkUser();
-    loadUserImages();
   }, []);
 
   const checkUser = async () => {
@@ -43,132 +42,192 @@ export default function ProtectedPage() {
     }
     
     setUser(user);
-    // 延迟加载用户点数，给触发器时间创建记录
-    setTimeout(() => {
-      loadUserCredits(user.id);
+    // 延迟加载用户点数和图片，给触发器时间创建记录
+    setTimeout(async () => {
+      await Promise.all([
+        loadUserCredits(),
+        loadUserImages()
+      ]);
     }, 1000);
   };
 
-  const loadUserCredits = async (userId: string) => {
+  const loadUserCredits = async () => {
     const supabase = createClient();
     
     try {
-      // 首先检查用户是否已登录
-      const { data: { user }, error: userError } = await supabase.auth.getUser();
-      if (userError || !user) {
+      // 获取用户token
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
         setPoints(5);
         return;
       }
-      
-      // 尝试从数据库加载
-      const { data, error } = await supabase
-        .from('ai_images_creator_credits')
-        .select('credits, created_at')
-        .eq('user_id', userId)
-        .single();
 
-      if (error) {
-        // 如果是 "PGRST116" 错误（没有找到记录），直接创建记录
-        if (error.code === 'PGRST116') {
-          // 使用 upsert 操作，避免重复键错误
-          const { data: insertData, error: insertError } = await supabase
-            .from('ai_images_creator_credits')
-            .upsert({ user_id: userId, credits: 5 }, { onConflict: 'user_id' })
-            .select()
-            .single();
-          
-          if (insertError) {
-            // 如果创建失败，使用本地存储
-            setPoints(5);
-            localStorage.setItem(`user_credits_${userId}`, '5');
-          } else {
-            setPoints(insertData.credits);
-            localStorage.setItem(`user_credits_${userId}`, insertData.credits.toString());
-          }
-        } else {
-          // 其他错误，使用本地存储
-          const localCredits = localStorage.getItem(`user_credits_${userId}`);
-          if (localCredits) {
-            setPoints(parseInt(localCredits));
-          } else {
-            setPoints(5);
-            localStorage.setItem(`user_credits_${userId}`, '5');
-          }
+      // 调用API获取用户点数
+      const response = await fetch('/api/user/credits', {
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json'
         }
-        
-      } else {
+      });
+
+      if (response.ok) {
+        const data = await response.json();
         setPoints(data.credits);
-        // 同步到本地存储
-        localStorage.setItem(`user_credits_${userId}`, data.credits.toString());
+        localStorage.setItem(`user_credits_${user?.id}`, data.credits.toString());
+      } else {
+        // API调用失败，使用本地存储
+        const localCredits = localStorage.getItem(`user_credits_${user?.id}`);
+        if (localCredits) {
+          setPoints(parseInt(localCredits));
+        } else {
+          setPoints(5);
+          localStorage.setItem(`user_credits_${user?.id}`, '5');
+        }
       }
     } catch (err) {
       // 发生异常时从本地存储加载或设置默认值
-      const localCredits = localStorage.getItem(`user_credits_${userId}`);
+      const localCredits = localStorage.getItem(`user_credits_${user?.id}`);
       if (localCredits) {
         setPoints(parseInt(localCredits));
       } else {
         setPoints(5);
-        localStorage.setItem(`user_credits_${userId}`, '5');
+        localStorage.setItem(`user_credits_${user?.id}`, '5');
       }
     }
   };
 
-  const updateUserCredits = async (userId: string, creditChange: number) => {
+  const updateUserCredits = async (creditChange: number) => {
     const supabase = createClient();
     
     try {
-      // 更新本地存储
+      // 获取用户token
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        return;
+      }
+
+      // 调用API更新用户点数
+      const response = await fetch('/api/user/credits', {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ creditChange })
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setPoints(data.credits);
+        localStorage.setItem(`user_credits_${user?.id}`, data.credits.toString());
+      } else {
+        // API调用失败，使用本地存储
+        const currentCredits = points;
+        const newCredits = currentCredits + creditChange;
+        setPoints(newCredits);
+        localStorage.setItem(`user_credits_${user?.id}`, newCredits.toString());
+      }
+    } catch (err) {
+      // 发生异常时使用本地存储
       const currentCredits = points;
       const newCredits = currentCredits + creditChange;
       setPoints(newCredits);
-      localStorage.setItem(`user_credits_${userId}`, newCredits.toString());
-      
-      // 尝试更新数据库（后台进行）
-      const { error } = await supabase
-        .from('ai_images_creator_credits')
-        .update({ 
-          credits: newCredits,
-          updated_at: new Date().toISOString()
-        })
-        .eq('user_id', userId);
-
-      if (error) {
-        console.error('更新数据库中的用户点数失败:', error);
-        // 如果数据库更新失败，尝试插入新记录
-        const { error: insertError } = await supabase
-          .from('ai_images_creator_credits')
-          .insert({ user_id: userId, credits: newCredits });
-        
-        if (insertError) {
-          console.error('插入用户点数记录失败:', insertError);
-        } else {
-          console.log('成功插入用户点数记录');
-        }
-      } else {
-        console.log('成功更新数据库中的用户点数');
-      }
-    } catch (err) {
-      console.error('更新用户点数时发生异常:', err);
+      localStorage.setItem(`user_credits_${user?.id}`, newCredits.toString());
     }
   };
 
-  const loadUserImages = () => {
-    // 从 localStorage 加载用户图片（实际应该从数据库获取）
-    const savedImages = localStorage.getItem('userImages');
-    if (savedImages) {
-      const parsedImages = JSON.parse(savedImages);
-      // 将字符串日期转换回 Date 对象
-      const imagesWithDates = parsedImages.map((image: any) => ({
-        ...image,
-        createdAt: new Date(image.createdAt)
-      }));
-      setUserImages(imagesWithDates);
+  const loadUserImages = async () => {
+    const supabase = createClient();
+    
+    try {
+      // 获取用户token
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        // 如果没有token，从本地存储加载
+        const savedImages = localStorage.getItem('userImages');
+        if (savedImages) {
+          const parsedImages = JSON.parse(savedImages);
+          const imagesWithDates = parsedImages.map((image: any) => ({
+            ...image,
+            createdAt: new Date(image.createdAt)
+          }));
+          setUserImages(imagesWithDates);
+        }
+        return;
+      }
+
+      // 调用API获取用户图片历史
+      const response = await fetch('/api/user/images', {
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setUserImages(data.images);
+        // 同步到本地存储
+        localStorage.setItem('userImages', JSON.stringify(data.images));
+      } else {
+        // API调用失败，从本地存储加载
+        const savedImages = localStorage.getItem('userImages');
+        if (savedImages) {
+          const parsedImages = JSON.parse(savedImages);
+          const imagesWithDates = parsedImages.map((image: any) => ({
+            ...image,
+            createdAt: new Date(image.createdAt)
+          }));
+          setUserImages(imagesWithDates);
+        }
+      }
+    } catch (err) {
+      // 发生异常时从本地存储加载
+      const savedImages = localStorage.getItem('userImages');
+      if (savedImages) {
+        const parsedImages = JSON.parse(savedImages);
+        const imagesWithDates = parsedImages.map((image: any) => ({
+          ...image,
+          createdAt: new Date(image.createdAt)
+        }));
+        setUserImages(imagesWithDates);
+      }
     }
   };
 
   const saveUserImages = (images: GeneratedImage[]) => {
     setUserImages(images);
     localStorage.setItem('userImages', JSON.stringify(images));
+  };
+
+  const saveImageToDatabase = async (image: GeneratedImage) => {
+    const supabase = createClient();
+    
+    try {
+      // 获取用户token
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        return;
+      }
+
+      // 调用API保存图片到数据库
+      await fetch('/api/user/images', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          prompt: image.prompt,
+          imageUrl: image.imageUrl,
+          taskId: image.taskId,
+          aspectRatio: image.aspectRatio,
+          creditsUsed: 1
+        })
+      });
+    } catch (err) {
+      // 静默处理错误，不影响用户体验
+    }
   };
 
   // 创建图片生成任务
@@ -276,8 +335,11 @@ export default function ProtectedPage() {
             const finalImages = [generatedImage, ...userImages];
             saveUserImages(finalImages);
             
+            // 保存图片到数据库
+            await saveImageToDatabase(generatedImage);
+            
             // 扣除点数（每次只扣1点）
-            await updateUserCredits(user.id, -1);
+            await updateUserCredits(-1);
             
             setIsGenerating(false);
             showAlert('success', '图片生成成功！');
