@@ -24,7 +24,7 @@ export default function ProtectedPage() {
   const [prompt, setPrompt] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
   const [userImages, setUserImages] = useState<GeneratedImage[]>([]);
-  const [points, setPoints] = useState(50);
+  const [points, setPoints] = useState(0);
   const [selectedImage, setSelectedImage] = useState<GeneratedImage | null>(null);
 
   useEffect(() => {
@@ -42,6 +42,113 @@ export default function ProtectedPage() {
     }
     
     setUser(user);
+    // 延迟加载用户点数，给触发器时间创建记录
+    setTimeout(() => {
+      loadUserCredits(user.id);
+    }, 1000);
+  };
+
+  const loadUserCredits = async (userId: string) => {
+    const supabase = createClient();
+    
+    try {
+      // 首先检查用户是否已登录
+      const { data: { user }, error: userError } = await supabase.auth.getUser();
+      if (userError || !user) {
+        setPoints(5);
+        return;
+      }
+      
+      // 尝试从数据库加载
+      const { data, error } = await supabase
+        .from('ai_images_creator_credits')
+        .select('credits, created_at')
+        .eq('user_id', userId)
+        .single();
+
+      if (error) {
+        // 如果是 "PGRST116" 错误（没有找到记录），直接创建记录
+        if (error.code === 'PGRST116') {
+          // 使用 upsert 操作，避免重复键错误
+          const { data: insertData, error: insertError } = await supabase
+            .from('ai_images_creator_credits')
+            .upsert({ user_id: userId, credits: 5 }, { onConflict: 'user_id' })
+            .select()
+            .single();
+          
+          if (insertError) {
+            // 如果创建失败，使用本地存储
+            setPoints(5);
+            localStorage.setItem(`user_credits_${userId}`, '5');
+          } else {
+            setPoints(insertData.credits);
+            localStorage.setItem(`user_credits_${userId}`, insertData.credits.toString());
+          }
+        } else {
+          // 其他错误，使用本地存储
+          const localCredits = localStorage.getItem(`user_credits_${userId}`);
+          if (localCredits) {
+            setPoints(parseInt(localCredits));
+          } else {
+            setPoints(5);
+            localStorage.setItem(`user_credits_${userId}`, '5');
+          }
+        }
+        
+      } else {
+        setPoints(data.credits);
+        // 同步到本地存储
+        localStorage.setItem(`user_credits_${userId}`, data.credits.toString());
+      }
+    } catch (err) {
+      // 发生异常时从本地存储加载或设置默认值
+      const localCredits = localStorage.getItem(`user_credits_${userId}`);
+      if (localCredits) {
+        setPoints(parseInt(localCredits));
+      } else {
+        setPoints(5);
+        localStorage.setItem(`user_credits_${userId}`, '5');
+      }
+    }
+  };
+
+  const updateUserCredits = async (userId: string, creditChange: number) => {
+    const supabase = createClient();
+    
+    try {
+      // 更新本地存储
+      const currentCredits = points;
+      const newCredits = currentCredits + creditChange;
+      setPoints(newCredits);
+      localStorage.setItem(`user_credits_${userId}`, newCredits.toString());
+      
+      // 尝试更新数据库（后台进行）
+      const { error } = await supabase
+        .from('ai_images_creator_credits')
+        .update({ 
+          credits: newCredits,
+          updated_at: new Date().toISOString()
+        })
+        .eq('user_id', userId);
+
+      if (error) {
+        console.error('更新数据库中的用户点数失败:', error);
+        // 如果数据库更新失败，尝试插入新记录
+        const { error: insertError } = await supabase
+          .from('ai_images_creator_credits')
+          .insert({ user_id: userId, credits: newCredits });
+        
+        if (insertError) {
+          console.error('插入用户点数记录失败:', insertError);
+        } else {
+          console.log('成功插入用户点数记录');
+        }
+      } else {
+        console.log('成功更新数据库中的用户点数');
+      }
+    } catch (err) {
+      console.error('更新用户点数时发生异常:', err);
+    }
   };
 
   const loadUserImages = () => {
@@ -151,7 +258,7 @@ export default function ProtectedPage() {
             saveUserImages(finalImages);
             
             // 扣除点数（每次只扣1点）
-            setPoints(prev => prev - 1);
+            await updateUserCredits(user.id, -1);
             
             setIsGenerating(false);
           } else if (result.output.task_status === 'FAILED') {
