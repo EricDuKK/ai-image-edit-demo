@@ -7,7 +7,9 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ImageIcon, Plus, Filter, Grid, User, Loader2 } from "lucide-react";
+import { ImageIcon, Plus, Filter, Grid, User, Loader2, CreditCard } from "lucide-react";
+import { PaymentDialog } from "@/components/payment-dialog";
+import { PaymentStatusDialog } from "@/components/payment-status-dialog";
 
 interface GeneratedImage {
   id: string;
@@ -28,9 +30,24 @@ export default function ProtectedPage() {
   const [points, setPoints] = useState(0);
   const [selectedImage, setSelectedImage] = useState<GeneratedImage | null>(null);
   const [alertMessage, setAlertMessage] = useState<{ type: 'success' | 'error' | 'warning', message: string } | null>(null);
+  const [showPaymentDialog, setShowPaymentDialog] = useState(false);
+  const [showPaymentStatusDialog, setShowPaymentStatusDialog] = useState(false);
+  const [paymentOrderId, setPaymentOrderId] = useState<string>('');
 
   useEffect(() => {
     checkUser();
+  }, []);
+
+  // 检查支付状态
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const payment = urlParams.get('payment');
+    const order = urlParams.get('order');
+    
+    if (payment === 'success' && order) {
+      setPaymentOrderId(order);
+      setShowPaymentStatusDialog(true);
+    }
   }, []);
 
   const checkUser = async () => {
@@ -411,6 +428,13 @@ export default function ProtectedPage() {
     }, 3000);
   };
 
+  // 支付成功回调
+  const handlePaymentSuccess = async () => {
+    // 重新加载用户积分
+    await loadUserCredits();
+    showAlert('success', '充值成功！积分已到账');
+  };
+
   // 关闭提示信息
   const closeAlert = () => {
     setAlertMessage(null);
@@ -518,7 +542,12 @@ export default function ProtectedPage() {
             <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
             <span className="text-sm font-medium">{points}</span>
           </div>
-          <Button variant="outline" size="sm">
+          <Button 
+            variant="outline" 
+            size="sm"
+            onClick={() => setShowPaymentDialog(true)}
+          >
+            <CreditCard className="w-4 h-4 mr-1" />
             充值
           </Button>
         </div>
@@ -665,6 +694,21 @@ export default function ProtectedPage() {
       </div>
         </div>
       )}
+
+      {/* 支付弹框 */}
+      <PaymentDialog
+        open={showPaymentDialog}
+        onOpenChange={setShowPaymentDialog}
+        onPaymentSuccess={handlePaymentSuccess}
+      />
+
+      {/* 支付状态弹框 */}
+      <PaymentStatusDialog
+        open={showPaymentStatusDialog}
+        onOpenChange={setShowPaymentStatusDialog}
+        orderId={paymentOrderId}
+        onSuccess={handlePaymentSuccess}
+      />
     </div>
   );
 }
