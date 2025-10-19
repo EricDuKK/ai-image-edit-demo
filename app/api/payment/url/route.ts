@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 验证支付方式
-    const validTypes = ['alipay', 'wxpay'];
+    const validTypes = ['alipay'];
     if (!validTypes.includes(type)) {
       return NextResponse.json({ error: '无效的支付方式' }, { status: 400 });
     }
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
     // 构建回调URL
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
     const notifyUrl = `${baseUrl}/api/payment/webhook`;
-    const returnUrl = `${baseUrl}/protected?payment=success&order=${outTradeNo}`;
+    const returnUrl = `${baseUrl}/api/payment/webhook`;
 
     // 构建支付参数
     const paymentData: any = {

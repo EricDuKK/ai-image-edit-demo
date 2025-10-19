@@ -104,6 +104,106 @@ export async function GET(request: NextRequest) {
 
     console.log('订单更新成功:', updateData.trade_status);
 
+    // 如果支付成功，返回自动跳转页面
+    if (params.trade_status === 'TRADE_SUCCESS') {
+      const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+      const redirectUrl = `${baseUrl}/protected`;
+      
+      const html = `
+        <!DOCTYPE html>
+        <html lang="zh-CN">
+        <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>支付成功</title>
+          <style>
+            body {
+              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+              display: flex;
+              justify-content: center;
+              align-items: center;
+              min-height: 100vh;
+              margin: 0;
+              background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            }
+            .container {
+              text-align: center;
+              background: white;
+              padding: 2rem;
+              border-radius: 12px;
+              box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+              max-width: 400px;
+              width: 90%;
+            }
+            .success-icon {
+              font-size: 4rem;
+              color: #10b981;
+              margin-bottom: 1rem;
+            }
+            h1 {
+              color: #1f2937;
+              margin-bottom: 0.5rem;
+            }
+            p {
+              color: #6b7280;
+              margin-bottom: 2rem;
+            }
+            .loading {
+              display: inline-block;
+              width: 20px;
+              height: 20px;
+              border: 3px solid #f3f3f3;
+              border-top: 3px solid #10b981;
+              border-radius: 50%;
+              animation: spin 1s linear infinite;
+              margin-right: 8px;
+            }
+            @keyframes spin {
+              0% { transform: rotate(0deg); }
+              100% { transform: rotate(360deg); }
+            }
+            .redirect-info {
+              background: #f3f4f6;
+              padding: 1rem;
+              border-radius: 8px;
+              font-size: 0.9rem;
+              color: #4b5563;
+            }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <div class="success-icon">✓</div>
+            <h1>支付成功！</h1>
+            <p>您的点数已到账，正在跳转...</p>
+            <div class="redirect-info">
+              <div class="loading"></div>
+              正在跳转到主页面...
+            </div>
+          </div>
+          <script>
+            // 3秒后自动跳转
+            setTimeout(() => {
+              window.location.href = '${redirectUrl}';
+            }, 3000);
+            
+            // 也可以点击页面立即跳转
+            document.addEventListener('click', () => {
+              window.location.href = '${redirectUrl}';
+            });
+          </script>
+        </body>
+        </html>
+      `;
+      
+      return new Response(html, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+        },
+      });
+    }
+
     // 返回成功响应
     return new Response('SUCCESS', { status: 200 });
 

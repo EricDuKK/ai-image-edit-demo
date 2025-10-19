@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { CreditCard, Smartphone, Loader2 } from "lucide-react";
+import { CreditCard, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 interface PaymentDialogProps {
@@ -15,7 +15,7 @@ interface PaymentDialogProps {
 
 export function PaymentDialog({ open, onOpenChange, onPaymentSuccess }: PaymentDialogProps) {
   const [selectedCredits, setSelectedCredits] = useState<number | null>(null);
-  const [selectedType, setSelectedType] = useState<string>('');
+  const [selectedType, setSelectedType] = useState<string>('alipay');
   const [isLoading, setIsLoading] = useState(false);
 
   const paymentOptions = [
@@ -24,8 +24,7 @@ export function PaymentDialog({ open, onOpenChange, onPaymentSuccess }: PaymentD
   ];
 
   const paymentTypes = [
-    { type: 'alipay', label: '支付宝', icon: <CreditCard className="w-4 h-4" /> },
-    { type: 'wxpay', label: '微信支付', icon: <Smartphone className="w-4 h-4" /> }
+    { type: 'alipay', label: '支付宝', icon: <CreditCard className="w-4 h-4" /> }
   ];
 
   const handlePayment = async () => {
@@ -79,7 +78,7 @@ export function PaymentDialog({ open, onOpenChange, onPaymentSuccess }: PaymentD
 
   const handleClose = () => {
     setSelectedCredits(null);
-    setSelectedType('');
+    setSelectedType('alipay');
     onOpenChange(false);
   };
 
@@ -111,19 +110,16 @@ export function PaymentDialog({ open, onOpenChange, onPaymentSuccess }: PaymentD
 
           {/* 选择支付方式 */}
           <div>
-            <h3 className="text-sm font-medium mb-3">选择支付方式</h3>
-            <div className="grid grid-cols-2 gap-3">
-              {paymentTypes.map((type) => (
-                <Button
-                  key={type.type}
-                  variant={selectedType === type.type ? "default" : "outline"}
-                  className="h-auto p-4 flex items-center justify-center space-x-2"
-                  onClick={() => setSelectedType(type.type)}
-                >
-                  {type.icon}
-                  <span>{type.label}</span>
-                </Button>
-              ))}
+            <h3 className="text-sm font-medium mb-3">支付方式</h3>
+            <div className="flex justify-center">
+              <Button
+                variant="default"
+                className="h-auto p-4 flex items-center justify-center space-x-2 w-full max-w-xs"
+                onClick={() => setSelectedType('alipay')}
+              >
+                <CreditCard className="w-4 h-4" />
+                <span>支付宝</span>
+              </Button>
             </div>
           </div>
 
