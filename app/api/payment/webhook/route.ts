@@ -1,6 +1,21 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
+
+// 定义支付回调参数类型
+interface PaymentParams {
+  [key: string]: string | number | undefined;
+  sign?: string;
+  sign_type?: string;
+}
+
+// 定义订单更新数据类型
+interface OrderUpdateData {
+  trade_no: string;
+  trade_status: string;
+  updated_at: string;
+  paid_at?: string;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -82,8 +97,8 @@ export async function GET(request: NextRequest) {
     }
 
     // 更新订单状态
-    const updateData: any = {
-      trade_no: params.trade_no,
+    const updateData: OrderUpdateData = {
+      trade_no: params.trade_no as string,
       trade_status: params.trade_status === 'TRADE_SUCCESS' ? 'SUCCESS' : 'FAILED',
       updated_at: new Date().toISOString()
     };
@@ -214,14 +229,14 @@ export async function GET(request: NextRequest) {
 }
 
 // 验证签名
-function verifySign(params: any, key: string): boolean {
+function verifySign(params: PaymentParams, key: string): boolean {
   try {
     const receivedSign = params.sign;
     delete params.sign;
     delete params.sign_type;
 
     // 过滤掉空值
-    const filteredParams: any = {};
+    const filteredParams: PaymentParams = {};
     for (const [k, v] of Object.entries(params)) {
       if (v !== null && v !== undefined && v !== '') {
         filteredParams[k] = v;

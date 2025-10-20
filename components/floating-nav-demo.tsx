@@ -2,7 +2,7 @@
 
 import React from "react"
 import { FloatingNav } from "@/components/ui/floating-navbar"
-import { Home, MessageSquare, User, LogIn } from "lucide-react"
+import { Home, MessageSquare, User } from "lucide-react"
 
 export function FloatingNavDemo() {
   const navItems = [

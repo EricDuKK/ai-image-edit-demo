@@ -3,17 +3,15 @@
 import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { CreditCard, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 interface PaymentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onPaymentSuccess?: () => void;
 }
 
-export function PaymentDialog({ open, onOpenChange, onPaymentSuccess }: PaymentDialogProps) {
+export function PaymentDialog({ open, onOpenChange }: PaymentDialogProps) {
   const [selectedCredits, setSelectedCredits] = useState<number | null>(null);
   const [selectedType, setSelectedType] = useState<string>('alipay');
   const [isLoading, setIsLoading] = useState(false);
@@ -23,9 +21,6 @@ export function PaymentDialog({ open, onOpenChange, onPaymentSuccess }: PaymentD
     { credits: 5, price: 0.2, label: '5个点数' }
   ];
 
-  const paymentTypes = [
-    { type: 'alipay', label: '支付宝', icon: <CreditCard className="w-4 h-4" /> }
-  ];
 
   const handlePayment = async () => {
     if (!selectedCredits || !selectedType) {

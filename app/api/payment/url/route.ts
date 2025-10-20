@@ -2,6 +2,25 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
 
+// 定义支付数据类型
+interface PaymentData {
+  pid?: string;
+  name: string;
+  money: number;
+  type: string;
+  notify_url: string;
+  return_url: string;
+  out_trade_no: string;
+  param: string;
+  sign?: string;
+  sign_type?: string;
+}
+
+// 定义通用对象类型
+interface StringRecord {
+  [key: string]: string | number | undefined;
+}
+
 export async function POST(request: NextRequest) {
   try {
     console.log('=== 开始处理支付URL请求 ===');
@@ -78,19 +97,19 @@ export async function POST(request: NextRequest) {
     const returnUrl = `${baseUrl}/api/payment/webhook`;
 
     // 构建支付参数
-    const paymentData: any = {
+    const paymentData: PaymentData = {
       pid: process.env.ZPAY_PID,
       name: name,
-      money: money,
+      money: parseFloat(money),
       type: type,
       out_trade_no: outTradeNo,
       notify_url: notifyUrl,
       return_url: returnUrl,
       param: JSON.stringify({ user_id: user.id, credits: credits })
-    };
+    } as PaymentData;
 
     // 生成签名
-    const sign = generateSign(paymentData, process.env.ZPAY_KEY!);
+    const sign = generateSign(paymentData as unknown as StringRecord, process.env.ZPAY_KEY!);
     paymentData.sign = sign;
     paymentData.sign_type = 'MD5';
 
@@ -120,7 +139,7 @@ export async function POST(request: NextRequest) {
     console.log('订单创建成功:', orderData.id);
 
     // 构建支付URL
-    const paymentUrl = `https://zpayz.cn/submit.php?${buildQueryString(paymentData)}`;
+    const paymentUrl = `https://zpayz.cn/submit.php?${buildQueryString(paymentData as unknown as StringRecord)}`;
 
     return NextResponse.json({ 
       payment_url: paymentUrl,
@@ -139,9 +158,9 @@ export async function POST(request: NextRequest) {
 }
 
 // 生成签名
-function generateSign(data: any, key: string): string {
+function generateSign(data: StringRecord, key: string): string {
   // 过滤掉空值、sign和sign_type参数
-  const filteredData: any = {};
+  const filteredData: StringRecord = {};
   for (const [k, v] of Object.entries(data)) {
     if (v !== null && v !== undefined && v !== '' && k !== 'sign' && k !== 'sign_type') {
       filteredData[k] = v;
@@ -162,8 +181,8 @@ function generateSign(data: any, key: string): string {
 }
 
 // 构建查询字符串
-function buildQueryString(data: any): string {
+function buildQueryString(data: StringRecord): string {
   return Object.keys(data)
-    .map(key => `${encodeURIComponent(key)}=${encodeURIComponent(data[key])}`)
+    .map(key => `${encodeURIComponent(key)}=${encodeURIComponent(String(data[key] || ''))}`)
     .join('&');
 }

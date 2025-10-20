@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ images: formattedImages });
 
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: '服务器错误' }, { status: 500 });
   }
 }
@@ -134,7 +134,7 @@ export async function POST(request: NextRequest) {
       }
     });
 
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: '服务器错误' }, { status: 500 });
   }
 }

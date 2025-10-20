@@ -19,13 +19,19 @@ export function PaymentStatusDialog({ open, onOpenChange, orderId, onSuccess }: 
   const [status, setStatus] = useState<PaymentStatus>('PENDING');
   const [isLoading, setIsLoading] = useState(true);
   const [countdown, setCountdown] = useState(30);
-  const [orderInfo, setOrderInfo] = useState<any>(null);
+  const [orderInfo, setOrderInfo] = useState<{ 
+    status: string; 
+    credits?: number;
+    order_id?: string;
+    money?: number;
+    paid_at?: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!open || !orderId) return;
 
-    let interval: NodeJS.Timeout;
-    let countdownInterval: NodeJS.Timeout;
+    let interval: NodeJS.Timeout | undefined;
+    let countdownInterval: NodeJS.Timeout | undefined;
 
     const checkPaymentStatus = async () => {
       try {
@@ -70,9 +76,11 @@ export function PaymentStatusDialog({ open, onOpenChange, orderId, onSuccess }: 
     checkPaymentStatus();
 
     // 每2秒检查一次
+    // eslint-disable-next-line prefer-const
     interval = setInterval(checkPaymentStatus, 2000);
 
     // 倒计时
+    // eslint-disable-next-line prefer-const
     countdownInterval = setInterval(() => {
       setCountdown(prev => {
         if (prev <= 1) {
@@ -161,7 +169,7 @@ export function PaymentStatusDialog({ open, onOpenChange, orderId, onSuccess }: 
                 <div>订单号: {orderInfo.order_id}</div>
                 <div>充值点数: {orderInfo.credits} 个</div>
                 <div>支付金额: ¥{orderInfo.money}</div>
-                <div>支付时间: {new Date(orderInfo.paid_at).toLocaleString()}</div>
+                <div>支付时间: {orderInfo.paid_at ? new Date(orderInfo.paid_at).toLocaleString() : '未知'}</div>
               </div>
             </div>
           )}

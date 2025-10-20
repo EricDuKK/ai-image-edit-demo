@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ credits: creditsData.credits });
 
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: '服务器错误' }, { status: 500 });
   }
 }
@@ -107,12 +107,17 @@ export async function PUT(request: NextRequest) {
     const { data: updateData, error: updateError } = await supabaseAdmin
       .from('ai_images_creator_credits')
       .update({ 
-        credits: supabaseAdmin.raw(`credits + ${creditChange}`),
         updated_at: new Date().toISOString()
       })
       .eq('user_id', user.id)
       .select()
       .single();
+
+    // 使用SQL函数更新积分
+    await supabaseAdmin.rpc('increment_credits', { 
+      user_id: user.id, 
+      credit_change: creditChange 
+    });
 
     if (updateError) {
       return NextResponse.json({ error: '更新用户点数失败' }, { status: 500 });
@@ -120,7 +125,7 @@ export async function PUT(request: NextRequest) {
 
     return NextResponse.json({ credits: updateData.credits });
 
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: '服务器错误' }, { status: 500 });
   }
 }

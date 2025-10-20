@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Input } from "@/components/ui/input";
@@ -20,10 +20,21 @@ interface GeneratedImage {
   taskId?: string;
 }
 
+interface User {
+  id: string;
+  email?: string;
+  credits?: number;
+}
+
+interface Session {
+  user: User;
+  access_token: string;
+}
+
 export default function ProtectedPage() {
   const router = useRouter();
-  const [user, setUser] = useState<any>(null);
-  const [session, setSession] = useState<any>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
   const [prompt, setPrompt] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
   const [userImages, setUserImages] = useState<GeneratedImage[]>([]);
@@ -50,7 +61,7 @@ export default function ProtectedPage() {
     }
   }, []);
 
-  const checkUser = async () => {
+  const checkUser = useCallback(async () => {
     const supabase = createClient();
     const { data: { user }, error } = await supabase.auth.getUser();
     const { data: { session }, error: sessionError } = await supabase.auth.getSession();
@@ -69,9 +80,9 @@ export default function ProtectedPage() {
         loadUserImages()
       ]);
     }, 1000);
-  };
+  }, [router]);
 
-  const loadUserCredits = async () => {
+  const loadUserCredits = useCallback(async () => {
     const supabase = createClient();
     
     try {
@@ -104,7 +115,7 @@ export default function ProtectedPage() {
           localStorage.setItem(`user_credits_${user?.id}`, '5');
         }
       }
-    } catch (err) {
+    } catch {
       // 发生异常时从本地存储加载或设置默认值
       const localCredits = localStorage.getItem(`user_credits_${user?.id}`);
       if (localCredits) {
@@ -114,49 +125,10 @@ export default function ProtectedPage() {
         localStorage.setItem(`user_credits_${user?.id}`, '5');
       }
     }
-  };
+  }, [user]);
 
-  const updateUserCredits = async (creditChange: number) => {
-    const supabase = createClient();
-    
-    try {
-      // 获取用户token
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) {
-        return;
-      }
 
-      // 调用API更新用户点数
-      const response = await fetch('/api/user/credits', {
-        method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${session.access_token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ creditChange })
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setPoints(data.credits);
-        localStorage.setItem(`user_credits_${user?.id}`, data.credits.toString());
-      } else {
-        // API调用失败，使用本地存储
-        const currentCredits = points;
-        const newCredits = currentCredits + creditChange;
-        setPoints(newCredits);
-        localStorage.setItem(`user_credits_${user?.id}`, newCredits.toString());
-      }
-    } catch (err) {
-      // 发生异常时使用本地存储
-      const currentCredits = points;
-      const newCredits = currentCredits + creditChange;
-      setPoints(newCredits);
-      localStorage.setItem(`user_credits_${user?.id}`, newCredits.toString());
-    }
-  };
-
-  const loadUserImages = async () => {
+  const loadUserImages = useCallback(async () => {
     const supabase = createClient();
     
     try {
@@ -167,7 +139,7 @@ export default function ProtectedPage() {
         const savedImages = localStorage.getItem('userImages');
         if (savedImages) {
           const parsedImages = JSON.parse(savedImages);
-          const imagesWithDates = parsedImages.map((image: any) => ({
+          const imagesWithDates = parsedImages.map((image: GeneratedImage) => ({
             ...image,
             createdAt: new Date(image.createdAt)
           }));
@@ -194,26 +166,26 @@ export default function ProtectedPage() {
         const savedImages = localStorage.getItem('userImages');
         if (savedImages) {
           const parsedImages = JSON.parse(savedImages);
-          const imagesWithDates = parsedImages.map((image: any) => ({
+          const imagesWithDates = parsedImages.map((image: GeneratedImage) => ({
             ...image,
             createdAt: new Date(image.createdAt)
           }));
           setUserImages(imagesWithDates);
         }
       }
-    } catch (err) {
+    } catch {
       // 发生异常时从本地存储加载
       const savedImages = localStorage.getItem('userImages');
       if (savedImages) {
         const parsedImages = JSON.parse(savedImages);
-        const imagesWithDates = parsedImages.map((image: any) => ({
+        const imagesWithDates = parsedImages.map((image: GeneratedImage) => ({
           ...image,
           createdAt: new Date(image.createdAt)
         }));
         setUserImages(imagesWithDates);
       }
     }
-  };
+  }, []);
 
   const saveUserImages = (images: GeneratedImage[]) => {
     setUserImages(images);
@@ -245,7 +217,7 @@ export default function ProtectedPage() {
           creditsUsed: 1
         })
       });
-    } catch (err) {
+    } catch {
       // 静默处理错误，不影响用户体验
     }
   };
@@ -387,7 +359,7 @@ export default function ProtectedPage() {
             // 继续轮询
             setTimeout(pollResult, 3000);
           }
-        } catch (error) {
+        } catch {
           // 移除占位图片
           const finalImages = userImages.filter(img => img.taskId !== taskResult.task_id);
           saveUserImages(finalImages);
@@ -399,7 +371,7 @@ export default function ProtectedPage() {
       // 开始轮询
       setTimeout(pollResult, 3000);
       
-    } catch (error) {
+    } catch {
       // 移除占位图片
       const finalImages = userImages.filter(img => img.taskId !== 'pending');
       saveUserImages(finalImages);
@@ -699,7 +671,6 @@ export default function ProtectedPage() {
       <PaymentDialog
         open={showPaymentDialog}
         onOpenChange={setShowPaymentDialog}
-        onPaymentSuccess={handlePaymentSuccess}
       />
 
       {/* 支付状态弹框 */}

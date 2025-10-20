@@ -129,7 +129,7 @@ export default function Support() {
               </CardHeader>
               <CardContent>
                 <CardDescription>
-                  在登录页面点击"忘记密码"链接，输入您的邮箱地址，我们会发送重置密码的链接到您的邮箱。
+                  在登录页面点击&ldquo;忘记密码&rdquo;链接，输入您的邮箱地址，我们会发送重置密码的链接到您的邮箱。
                 </CardDescription>
               </CardContent>
             </Card>
